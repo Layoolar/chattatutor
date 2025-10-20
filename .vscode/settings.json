@@ -1,0 +1,11 @@
+// {
+//   "files.exclude": {
+//     "**/node_modules": true,
+//     "**/dist": true,
+//     "**/.git": true,
+//     "**/*.js": { "when": "$(basename).ts" },
+//     "**/*.d.ts": true,
+//     "**/*.d.ts.map": true,
+//     "**/*.js.map": true
+//   }
+// }
