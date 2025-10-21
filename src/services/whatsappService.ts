@@ -1,14 +1,26 @@
 // import axios from 'axios';
+// import 'dotenv/config';
+// import { downloadAndSavePDF, getFileSizeMB } from './pdfservice';
+
+// // Add validation
+// if (!process.env.WHATSAPP_TOKEN) {
+//   throw new Error('❌ WHATSAPP_TOKEN is not set in .env file');
+// }
+// if (!process.env.WHATSAPP_PHONE_NUMBER_ID) {
+//   throw new Error('❌ WHATSAPP_PHONE_NUMBER_ID is not set in .env file');
+// }
 
 // const WHATSAPP_API_URL = `https://graph.facebook.com/v17.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
 // const ACCESS_TOKEN = process.env.WHATSAPP_TOKEN;
+
+// console.log('🔧 WhatsApp Config:');
+// console.log('   Phone Number ID:', process.env.WHATSAPP_PHONE_NUMBER_ID);
+// console.log('   Token (first 20 chars):', ACCESS_TOKEN.substring(0, 20) + '...');
 
 // /**
 //  * Send a text message to a WhatsApp user
 //  */
 // export async function sendWhatsAppMessage(to: string, message: string) {
-//     console.log(WHATSAPP_API_URL);
-//     console.log(ACCESS_TOKEN);
 //   try {
 //     const response = await axios.post(
 //       WHATSAPP_API_URL,
@@ -41,23 +53,18 @@
 //  * Handle incoming webhook messages from WhatsApp
 //  */
 // export async function handleIncomingMessage(body: any) {
-//     console.log("handle in")
-//     console
-//   // WhatsApp sends messages in this structure
 //   const entry = body.entry?.[0];
 //   const changes = entry?.changes?.[0];
 //   const value = changes?.value;
 //   const messages = value?.messages;
 
-//   // If there's no message, ignore
 //   if (!messages || messages.length === 0) {
 //     console.log('⚠️ No messages found in webhook');
 //     return;
 //   }
 
-//   // Get the first message
 //   const message = messages[0];
-//   const from = message.from; // Sender's phone number
+//   const from = message.from;
 //   const messageType = message.type;
 
 //   console.log(`📱 Message from: ${from}`);
@@ -68,21 +75,66 @@
 //     const incomingText = message.text.body;
 //     console.log(`💬 Received text: "${incomingText}"`);
 
-//     // Simple echo bot for now - send back the same message
 //     const reply = `You said: "${incomingText}"`;
 //     await sendWhatsAppMessage(from, reply);
 //   } 
+//   // Handle document messages (PDFs)
+//   else if (messageType === 'document') {
+//     console.log('📄 Document received');
+//     await handleDocumentMessage(message, from);
+//   }
 //   // Handle other message types
 //   else {
 //     console.log(`⚠️ Unsupported message type: ${messageType}`);
-//     await sendWhatsAppMessage(from, 'Sorry, I can only handle text messages for now.');
+//     await sendWhatsAppMessage(from, `Sorry, I can only handle text and PDF documents for now.`);
 //   }
 // }
 
+// /**
+//  * Handle document (PDF) messages
+//  */
+// async function handleDocumentMessage(message: any, from: string) {
+//   const document = message.document;
+//   const mimeType = document.mime_type;
+//   const fileName = document.filename || 'document.pdf';
+//   const mediaId = document.id;
+
+//   console.log(`📎 Document details:`, { fileName, mimeType, mediaId });
+
+//   // Check if it's a PDF
+//   if (mimeType !== 'application/pdf') {
+//     await sendWhatsAppMessage(from, '⚠️ Please send a PDF file. Other formats are not supported yet.');
+//     return;
+//   }
+
+//   try {
+//     // Send acknowledgment
+//     await sendWhatsAppMessage(from, '📥 Receiving your PDF... Please wait.');
+
+//     // Download and save the PDF using pdfService
+//     const { filePath, fileSize } = await downloadAndSavePDF(mediaId, fileName, from);
+//     const fileSizeMB = (fileSize / (1024 * 1024)).toFixed(2);
+
+//     // Send success message
+//     await sendWhatsAppMessage(
+//       from, 
+//       `✅ PDF received and saved!\n\n` +
+//       `📄 File: ${fileName}\n` +
+//       `📊 Size: ${fileSizeMB} MB\n` +
+//       `💾 Ready for processing!`
+//     );
+
+//   } catch (error: any) {
+//     console.error('❌ Error handling document:', error);
+//     await sendWhatsAppMessage(from, '❌ Sorry, there was an error processing your PDF. Please try again.');
+//   }
+// }
 
 import axios from 'axios';
 import 'dotenv/config';
 import { downloadAndSavePDF, getFileSizeMB } from './pdfservice';
+import { getOrCreateUser } from '../database/repositories/userRepository'; // NEW
+import { savePDFMetadata, getUserPDFCount } from '../database/repositories/pdfRepository'; // NEW
 
 // Add validation
 if (!process.env.WHATSAPP_TOKEN) {
@@ -123,7 +175,7 @@ export async function sendWhatsAppMessage(to: string, message: string) {
       }
     );
 
-    console.log('✅ Message sent successfully:', response.data);
+    console.log('✅ Message sent successfully');
     return response.data;
   } catch (error: any) {
     console.error('❌ Error sending message:', error.response?.data || error.message);
@@ -152,18 +204,24 @@ export async function handleIncomingMessage(body: any) {
   console.log(`📱 Message from: ${from}`);
   console.log(`📝 Message type: ${messageType}`);
 
+  // Get or create user in database (NEW)
+  const user = await getOrCreateUser(from);
+
   // Handle text messages
   if (messageType === 'text') {
     const incomingText = message.text.body;
     console.log(`💬 Received text: "${incomingText}"`);
 
-    const reply = `You said: "${incomingText}"`;
+    // Get user's PDF count for personalized response (NEW)
+    const pdfCount = await getUserPDFCount(from);
+    const reply = `You said: "${incomingText}"\n\nYou have ${pdfCount} PDF(s) uploaded.`;
+    
     await sendWhatsAppMessage(from, reply);
   } 
   // Handle document messages (PDFs)
   else if (messageType === 'document') {
     console.log('📄 Document received');
-    await handleDocumentMessage(message, from);
+    await handleDocumentMessage(message, from, user.id); // Pass user.id (UPDATED)
   }
   // Handle other message types
   else {
@@ -175,7 +233,7 @@ export async function handleIncomingMessage(body: any) {
 /**
  * Handle document (PDF) messages
  */
-async function handleDocumentMessage(message: any, from: string) {
+async function handleDocumentMessage(message: any, from: string, userId: string) { // Added userId param (UPDATED)
   const document = message.document;
   const mimeType = document.mime_type;
   const fileName = document.filename || 'document.pdf';
@@ -195,6 +253,13 @@ async function handleDocumentMessage(message: any, from: string) {
 
     // Download and save the PDF using pdfService
     const { filePath, fileSize } = await downloadAndSavePDF(mediaId, fileName, from);
+    
+    // Save PDF metadata to database (NEW)
+    await savePDFMetadata(userId, from, fileName, filePath, fileSize, mimeType);
+    
+    // Get updated PDF count (NEW)
+    const totalPDFs = await getUserPDFCount(from);
+    
     const fileSizeMB = (fileSize / (1024 * 1024)).toFixed(2);
 
     // Send success message
@@ -203,6 +268,7 @@ async function handleDocumentMessage(message: any, from: string) {
       `✅ PDF received and saved!\n\n` +
       `📄 File: ${fileName}\n` +
       `📊 Size: ${fileSizeMB} MB\n` +
+      `📚 Total PDFs: ${totalPDFs}\n` +
       `💾 Ready for processing!`
     );
 
