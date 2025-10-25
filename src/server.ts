@@ -2,6 +2,7 @@ import express from 'express';
 import 'dotenv/config';
 import whatsappRoutes from './routes/whatsappRoutes';
 import { initializeDatabase } from './database';
+import { startDailyLessonsCron } from './cron/dailyLessons'; // NEW
 
 const app = express();
 app.use(express.json());
@@ -11,17 +12,19 @@ app.use('/whatsapp', whatsappRoutes);
 
 // Health check
 app.get('/', (req, res) => {
-    console.log("hhhh")
-  res.json({ status: 'ok', message: 'WhatsApp Bot is running' });
+  res.json({ status: 'ok', message: 'WhatsApp AI Tutor is running' });
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
 
+// Initialize database and start cron before starting server
 initializeDatabase()
   .then(() => {
     app.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
+      
+      // Start daily lessons cron job
+      startDailyLessonsCron();
     });
   })
   .catch((error) => {
