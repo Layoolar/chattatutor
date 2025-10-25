@@ -1,13 +1,13 @@
 import { Low } from 'lowdb';
 import { JSONFile } from 'lowdb/node';
 import { join } from 'path';
-import { existsSync, mkdirSync } from 'fs'; // ADDED
+import { existsSync, mkdirSync } from 'fs';
 import { DatabaseSchema } from '../types/database';
 
 const DB_DIR = join(process.cwd(), 'data');
 const DB_PATH = join(DB_DIR, 'db.json');
 
-// Create data directory if it doesn't exist (ADDED)
+// Create data directory if it doesn't exist
 if (!existsSync(DB_DIR)) {
   mkdirSync(DB_DIR, { recursive: true });
   console.log('📁 Created data directory');
@@ -30,7 +30,8 @@ export async function initializeDatabase() {
     // Set default data if db is empty
     db.data ||= {
       users: [],
-      pdfs: []
+      pdfs: [],
+      studyPlans: [] // NEW
     };
     
     await db.write();

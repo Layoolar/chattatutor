@@ -96,9 +96,10 @@ import { PDF } from '../../types/database';
  */
 async function ensureDb() {
   await db.read();
-  db.data ||= { users: [], pdfs: [] };
+  db.data ||= { users: [], pdfs: [], studyPlans: [] };
   db.data.users ||= [];
   db.data.pdfs ||= [];
+  db.data.studyPlans ||= [];
 }
 
 /**
